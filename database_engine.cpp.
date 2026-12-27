@@ -1,0 +1,466 @@
+
+#include <iostream>
+#include <fstream>
+#include <vector>
+#include <string>
+#include <sstream>
+
+using namespace std;
+
+struct Record
+{
+    int id;
+    string name;
+    int age;
+};
+
+struct Table
+{
+    string tableName;
+    vector<Record> records;
+};
+
+vector<Table> tables;
+
+// Save database permanently
+void saveDatabase()
+{
+    ofstream file("database.txt");
+
+    if (!file)
+    {
+        cout << "Error saving database!\n";
+        return;
+    }
+
+    for (const auto& table : tables)
+    {
+        file << "TABLE|" << table.tableName << "\n";
+
+        for (const auto& record : table.records)
+        {
+            file << record.id << "|"
+                 << record.name << "|"
+                 << record.age << "\n";
+        }
+
+        file << "END\n";
+    }
+
+    file.close();
+}
+
+// Load database from file
+void loadDatabase()
+{
+    ifstream file("database.txt");
+
+    if (!file)
+        return;
+
+    tables.clear();
+
+    string line;
+    Table currentTable;
+    bool insideTable = false;
+
+    while (getline(file, line))
+    {
+        if (line.find("TABLE|") == 0)
+        {
+            currentTable = Table();
+            currentTable.tableName = line.substr(6);
+            insideTable = true;
+        }
+        else if (line == "END")
+        {
+            if (insideTable)
+                tables.push_back(currentTable);
+
+            insideTable = false;
+        }
+        else if (insideTable && !line.empty())
+        {
+            stringstream ss(line);
+            string idText, name, ageText;
+
+            if (getline(ss, idText, '|') &&
+                getline(ss, name, '|') &&
+                getline(ss, ageText))
+            {
+                try
+                {
+                    Record r;
+                    r.id = stoi(idText);
+                    r.name = name;
+                    r.age = stoi(ageText);
+
+                    currentTable.records.push_back(r);
+                }
+                catch (...)
+                {
+                    cout << "Skipping invalid database record.\n";
+                }
+            }
+        }
+    }
+
+    file.close();
+}
+
+// Find a table
+int findTable(string name)
+{
+    for (int i = 0; i < (int)tables.size(); i++)
+    {
+        if (tables[i].tableName == name)
+            return i;
+    }
+
+    return -1;
+}
+
+// Create a table
+void createTable()
+{
+    string name;
+
+    cout << "\nEnter table name: ";
+    getline(cin, name);
+
+    if (name.empty() || name.find('|') != string::npos)
+    {
+        cout << "Invalid table name!\n";
+        return;
+    }
+
+    if (findTable(name) != -1)
+    {
+        cout << "Table already exists!\n";
+        return;
+    }
+
+    Table newTable;
+    newTable.tableName = name;
+
+    tables.push_back(newTable);
+
+    saveDatabase();
+
+    cout << "Table created successfully!\n";
+}
+
+// Insert a record
+void insertRecord()
+{
+    string tableName;
+
+    cout << "\nEnter table name: ";
+    getline(cin, tableName);
+
+    int index = findTable(tableName);
+
+    if (index == -1)
+    {
+        cout << "Table not found!\n";
+        return;
+    }
+
+    Record r;
+
+    cout << "Enter record ID: ";
+
+    if (!(cin >> r.id) || r.id <= 0)
+    {
+        cout << "Invalid ID!\n";
+        cin.clear();
+        cin.ignore(10000, '\n');
+        return;
+    }
+
+    cin.ignore(10000, '\n');
+
+    for (const auto& old : tables[index].records)
+    {
+        if (old.id == r.id)
+        {
+            cout << "ID already exists!\n";
+            return;
+        }
+    }
+
+    cout << "Enter name: ";
+    getline(cin, r.name);
+
+    if (r.name.empty() || r.name.find('|') != string::npos)
+    {
+        cout << "Invalid name!\n";
+        return;
+    }
+
+    cout << "Enter age: ";
+
+    if (!(cin >> r.age) || r.age < 0)
+    {
+        cout << "Invalid age!\n";
+        cin.clear();
+        cin.ignore(10000, '\n');
+        return;
+    }
+
+    cin.ignore(10000, '\n');
+
+    tables[index].records.push_back(r);
+
+    saveDatabase();
+
+    cout << "Record inserted successfully!\n";
+}
+
+// Display records
+void viewRecords()
+{
+    string tableName;
+
+    cout << "\nEnter table name: ";
+    getline(cin, tableName);
+
+    int index = findTable(tableName);
+
+    if (index == -1)
+    {
+        cout << "Table not found!\n";
+        return;
+    }
+
+    cout << "\n----- TABLE: "
+         << tableName << " -----\n";
+
+    if (tables[index].records.empty())
+    {
+        cout << "No records available.\n";
+        return;
+    }
+
+    cout << "ID\tNAME\tAGE\n";
+    cout << "-------------------------\n";
+
+    for (const auto& r : tables[index].records)
+    {
+        cout << r.id << "\t"
+             << r.name << "\t"
+             << r.age << "\n";
+    }
+}
+
+// Update a record
+void updateRecord()
+{
+    string tableName;
+
+    cout << "\nEnter table name: ";
+    getline(cin, tableName);
+
+    int index = findTable(tableName);
+
+    if (index == -1)
+    {
+        cout << "Table not found!\n";
+        return;
+    }
+
+    int id;
+
+    cout << "Enter record ID to update: ";
+
+    if (!(cin >> id))
+    {
+        cout << "Invalid ID!\n";
+        cin.clear();
+        cin.ignore(10000, '\n');
+        return;
+    }
+
+    cin.ignore(10000, '\n');
+
+    for (auto& r : tables[index].records)
+    {
+        if (r.id == id)
+        {
+            string newName;
+            int newAge;
+
+            cout << "Enter new name: ";
+            getline(cin, newName);
+
+            if (newName.empty() ||
+                newName.find('|') != string::npos)
+            {
+                cout << "Invalid name!\n";
+                return;
+            }
+
+            cout << "Enter new age: ";
+
+            if (!(cin >> newAge) || newAge < 0)
+            {
+                cout << "Invalid age!\n";
+                cin.clear();
+                cin.ignore(10000, '\n');
+                return;
+            }
+
+            cin.ignore(10000, '\n');
+
+            r.name = newName;
+            r.age = newAge;
+
+            saveDatabase();
+
+            cout << "Record updated successfully!\n";
+            return;
+        }
+    }
+
+    cout << "Record not found!\n";
+}
+
+// Delete a record
+void deleteRecord()
+{
+    string tableName;
+
+    cout << "\nEnter table name: ";
+    getline(cin, tableName);
+
+    int index = findTable(tableName);
+
+    if (index == -1)
+    {
+        cout << "Table not found!\n";
+        return;
+    }
+
+    int id;
+
+    cout << "Enter record ID to delete: ";
+
+    if (!(cin >> id))
+    {
+        cout << "Invalid ID!\n";
+        cin.clear();
+        cin.ignore(10000, '\n');
+        return;
+    }
+
+    cin.ignore(10000, '\n');
+
+    for (auto it = tables[index].records.begin();
+         it != tables[index].records.end(); ++it)
+    {
+        if (it->id == id)
+        {
+            tables[index].records.erase(it);
+
+            saveDatabase();
+
+            cout << "Record deleted successfully!\n";
+            return;
+        }
+    }
+
+    cout << "Record not found!\n";
+}
+
+// Display all tables
+void displayTables()
+{
+    cout << "\n----- AVAILABLE TABLES -----\n";
+
+    if (tables.empty())
+    {
+        cout << "No tables created yet.\n";
+        return;
+    }
+
+    for (const auto& table : tables)
+    {
+        cout << table.tableName
+             << " (" << table.records.size()
+             << " records)\n";
+    }
+}
+
+// Main function
+int main()
+{
+    loadDatabase();
+
+    int choice;
+
+    cout << "\n================================\n";
+    cout << "       DATABASE ENGINE\n";
+    cout << "================================\n";
+
+    do
+    {
+        cout << "\n1. Create Table";
+        cout << "\n2. Insert Record";
+        cout << "\n3. View Records";
+        cout << "\n4. Update Record";
+        cout << "\n5. Delete Record";
+        cout << "\n6. Display Tables";
+        cout << "\n7. Exit";
+
+        cout << "\n\nEnter your choice: ";
+
+        if (!(cin >> choice))
+        {
+            cout << "Invalid input! Enter a number.\n";
+            cin.clear();
+            cin.ignore(10000, '\n');
+            continue;
+        }
+
+        cin.ignore(10000, '\n');
+
+        switch (choice)
+        {
+            case 1:
+                createTable();
+                break;
+
+            case 2:
+                insertRecord();
+                break;
+
+            case 3:
+                viewRecords();
+                break;
+
+            case 4:
+                updateRecord();
+                break;
+
+            case 5:
+                deleteRecord();
+                break;
+
+            case 6:
+                displayTables();
+                break;
+
+            case 7:
+                saveDatabase();
+                cout << "\nDatabase saved successfully!\n";
+                cout << "Thank you for using Database Engine!\n";
+                break;
+
+            default:
+                cout << "Invalid choice! Try again.\n";
+        }
+
+    } while (choice != 7);
+
+    return 0;
+}
